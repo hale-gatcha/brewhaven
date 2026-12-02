@@ -6,66 +6,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <RootNamespace>BrewHaven.WinForms</RootNamespace>I have an existing C# WinForms app, "Brew Haven Coffee Shop (Walk-In)", on SQL Server (MonsterASP.NET), now multi-tenant (Tenant A, B, C plus a Super Admin master account). It has Poppins via FontHelper, GridStyler, pop-up dialogs, permission-driven sidebars, TenantScope and AccessGuard, repositories, dashboards with clickable KPIs, and a seeded database. Here is my existing code (main shell, all forms with Remove/Delete buttons, all repositories, TenantScope, AccessGuard, Session, DbHelper, Models, and the current T-SQL schema and seed script):
-
-[PASTE YOUR EXISTING CODE + CURRENT T-SQL SCHEMA + SEED SCRIPT HERE]
-
-Change EVERY delete/remove action into an ARCHIVE action (soft delete) with a RESTORE option, and add an Archive page where all archived records go. Keep the existing UI rules, tenant isolation, and role access.
-
-=== 1. REPLACE DELETE WITH ARCHIVE (everywhere) ===
-- Rename every Remove / Delete button, button column, toolbar button, menu item, tooltip, and MessageBox text to "Archive" (including pages like Subscription and T&C, Manage Users, Manage Branches, Manage Tenants, Customer Feedback, Inventory, Customer Registration, Record Customer Information, and any other page that has a remove action).
-- Confirmation (Yes/No): "Archive this record? You can restore it later from the Archive page." After the confirmation, show a small pop-up dialog (ArchiveReasonDialog) with an optional "Reason" TextBox (max 250 characters) and Archive / Cancel buttons. Then show a success message.
-- The code must NOT run DELETE statements for these tables anymore. Search my whole code for "DELETE FROM" and replace each with an UPDATE that sets IsArchived = 1, ArchivedAt = now, ArchivedBy = the current user, and ArchiveReason. Remove all leftover Delete methods.
-- Rules kept from before: a user cannot archive their own logged-in account; an Admin can only archive Manager/Staff users of their own tenant; a branch with active users or active data shows a warning that lets the user confirm or cancel (archiving does not break history).
-- Financial and audit records can NOT be archived: Orders, OrderItems, Payments, RewardRedemptions, StockMovements, CustomerActions, ActivityLog.
-
-=== 2. HOW ARCHIVED RECORDS BEHAVE ===
-- Archived records disappear from all normal lists, search results, ComboBoxes, dashboards, KPI counts, graphs, drill-downs, Reports totals of the "active" kind, at-risk customer lists, and Active Promos / Low Stock counts. Add AND IsArchived = 0 in every relevant query (use my TenantScope helper so it cannot be forgotten).
-- Historical display is NOT broken: when an old order, payment, or feedback shows a customer, branch, user, or menu item name, still show the name even if that record is archived (those display joins must not filter by IsArchived).
-- An archived user cannot log in (show "This account has been archived."). An archived tenant blocks login of all its users with a clear message. An archived Branch or Inventory item is hidden from the Place Order, Inventory, and Reports pickers.
-- Unique rules must ignore archived rows: replace the UNIQUE constraints (username, customer code, branch name, promo name, menu item name per tenant, tenant code, etc.) with FILTERED unique indexes (WHERE IsArchived = 0), so a name can be reused after archiving.
-
-=== 3. RESTORE ===
-- Restore sets IsArchived = 0 and clears ArchivedAt, ArchivedBy, and ArchiveReason, then logs to ActivityLog.
-- Before restoring, validate: (a) the unique values (username, code, name) are not already used by an active record, otherwise block with a clear message; (b) the parent is not archived (a user's Branch/Tenant, a branch's Tenant), otherwise tell the user to restore the parent first.
-- Restore always runs in a transaction, with try-catch and "using" blocks.
-
-=== 4. ARCHIVE PAGE ===
-- New sidebar item "Archive" (placed just before Logout), with a new permission key "Archive" in my Permissions tables (role defaults below). Staff does NOT get this page.
-- What each role sees and can restore (enforced in the repository and AccessGuard, not only by hiding things):
-  - Super Admin: Tenants, Subscriptions and T&C, Users, Branches, for ALL tenants (with a Tenant column and Tenant filter). The Super Admin does not see customer-level archives.
-  - Admin: Subscriptions and T&C, Users (Manager/Staff), Branches, Customer Feedback/Concerns, for their OWN tenant only.
-  - Manager: Customers and Inventory items, for their OWN tenant and branch only.
-  - Staff: no Archive page (Staff can still archive customers on their pages, and the Manager restores them).
-- Layout (follow my UI rules): a toolbar with Search, a Type filter (All or one of the types the role is allowed to see), Archived From / To (DateTimePicker), Tenant filter (Super Admin only), and a Refresh button. Below it, a summary line with the total count and the count per type (clickable to filter).
-- Grid (GridStyler, FullRowSelect, light brown selection): Type, Name / Description (a readable summary of the record, e.g., "Juan Dela Cruz (0917...)"), Tenant (Super Admin only), Branch, Archived Date, Archived By, Reason, and a "Restore" button column.
-- Double-click a row (not the Restore button) opens a read-only ArchiveDetailsDialog with all the fields of the archived record (a different field layout per Type).
-- Restore: confirmation (Yes/No), then restore, then refresh with a success message.
-- Implement it with ONE ArchiveRepository that reads from a SQL view (vw_ArchivedItems: EntityType, EntityId, DisplayName, TenantId, BranchId, ArchivedAt, ArchivedBy, ArchiveReason, using UNION ALL across the archivable tables) and a Restore method that uses a WHITELIST (a switch on EntityType with a fixed set of table names), never dynamic SQL built from user input.
-- Show a small count badge on the sidebar "Archive" item when there are archived records the user can see (optional but nice).
-- Add the archive and restore events to the ActivityLog (visible on the Super Admin Activity Log).
-
-=== 5. DATABASE ===
-Give me a paste-ready T-SQL script:
-1. For each archivable table (Tenants, Subscriptions, Users, Branches, Customers, Feedback, Inventory, and any other table that had a remove action in my app): add IsArchived (bit NOT NULL DEFAULT 0), ArchivedAt (datetime2 NULL), ArchivedBy (int NULL, FK to Users), ArchiveReason (nvarchar(250) NULL). If a column already exists (e.g., IsArchived on Feedback), reuse it instead of adding it.
-2. Replace the affected UNIQUE constraints with filtered unique indexes (WHERE IsArchived = 0), and add useful indexes on (TenantId, IsArchived).
-3. The vw_ArchivedItems view.
-4. Seed a few archived records per tenant for testing (2 customers, 1 inventory item, 1 feedback record, 1 Manager/Staff user), plus archived Subscription/Branch/User/Tenant samples for the Super Admin, with realistic archived dates, archived-by users, and reasons.
-5. Update the permissions seed: add the "Archive" permission and give it to Super Admin, Admin, and Manager by default.
-6. A verification query list: counts of archived rows per table and tenant, and a check that no archived row breaks an active relationship (e.g., an active user whose Branch is archived).
-
-=== RULES ===
-- Parameterized queries only, try-catch, "using" blocks, role and tenant checks in the repositories, Poppins everywhere, GridStyler on all grids, my brown palette, and the same pop-up dialog rules.
-- No drag and drop: give complete code, including .Designer.cs where used.
-
-=== OUTPUT FORMAT ===
-1. List of files that changed, are new, or must be deleted.
-2. The paste-ready T-SQL script (columns, indexes, view, seed, permissions, verification queries).
-3. The ArchiveReasonDialog, ArchivePage, ArchiveDetailsDialog, and ArchiveRepository (complete code).
-4. A list of EVERY place in my code where a remove/delete action existed (form, button, handler, repository method) with the exact replacement code, and every query that needs AND IsArchived = 0.
-5. The updated login checks (archived user/tenant), TenantScope/AccessGuard changes, and the sidebar updates (Archive item with its permission).
-6. Testing checklist: no Delete/Remove wording is left anywhere in the UI; archiving hides a record everywhere (lists, ComboBoxes, KPI counts, graphs, dashboards); old orders still show archived customer names; the Archive page shows the right types per role and tenant; Restore brings the record back; restoring a conflicting name or a record with an archived parent is blocked with a clear message; archived users and tenants cannot log in; Staff has no Archive page; names can be reused after archiving.
-Give complete code with no compile errors. If it is too long, continue in parts (Part 1: SQL + repositories, Part 2: replacing delete with archive on every page, Part 3: Archive page + dialogs).
+    <RootNamespace>BrewHaven.WinForms</RootNamespace>
     <AssemblyName>BrewHaven</AssemblyName>
     <ApplicationTitle>Brew Haven Coffee Shop (Walk-In)</ApplicationTitle>
   </PropertyGroup>
