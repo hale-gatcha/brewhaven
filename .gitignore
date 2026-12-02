@@ -11,3 +11,10 @@ obj/
 
 # Local secrets (copy App.example.config to App.config and fill in the MasterCRM password)
 App.config
+
+# API secrets (copy appsettings.Development.example.json to appsettings.Development.json)
+appsettings.Development.json
+
+# Visual Studio project-upgrade leftovers
+Backup/
+UpgradeLog*.htm

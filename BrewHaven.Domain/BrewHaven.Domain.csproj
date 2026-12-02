@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Domain layer: entities, DTOs and business rules. No database, UI or framework dependencies. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>BrewHaven.Domain</RootNamespace>
+  </PropertyGroup>
+</Project>
